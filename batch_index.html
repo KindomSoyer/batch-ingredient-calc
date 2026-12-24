@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>เครื่องคำนวณสัดส่วนส่วนผสมตาม Batch Size</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body {
+      font-family: 'Leelawadee UI', 'Thonburi', 'Noto Sans Thai', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 0.6;
+    }
+    @media print {
+      body {
+        background: #ffffff !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-card {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+    }
+    .toast-enter {
+      animation: slideUp 0.22s ease-out forwards;
+    }
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+      <div>
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold mb-2 border border-indigo-100">
+          <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+          ความละเอียดทศนิยม 4 ตำแหน่ง (0.0000)
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+          เครื่องคำนวณสัดส่วนส่วนผสมตาม Batch Size
+        </h1>
+        <p class="text-sm text-slate-600 mt-1">
+          คำนวณสัดส่วน (%) จากสูตรมาตรฐานเดิม และปรับปริมาณส่วนผสมอัตโนมัติตามขนาดผลิตที่ต้องการ
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 no-print">
+        <button id="btnCopySummary" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 active:scale-[0.99] transition shadow-sm">
+          <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+          คัดลอกสรุป
+        </button>
+        <button id="btnExportCsv" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 active:scale-[0.99] transition shadow-sm">
+          <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+          ส่งออก CSV
+        </button>
+        <button id="btnPrint" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-slate-900 text-white hover:bg-slate-800 active:scale-[0.99] transition shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          พิมพ์ใบสรุป
+        </button>
+      </div>
+    </header>
+
+    <!-- Batch Configuration Card -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 mb-6 print-card">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-end">
+        <!-- Original Batch Size -->
+        <div class="md:col-span-4">
+          <label for="origBatchInput" class="block text-sm font-semibold text-slate-800 mb-1.5">
+            Batch Size เดิม (สูตรมาตรฐาน)
+          </label>
+          <div class="flex rounded-xl border border-slate-300 bg-slate-50 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 overflow-hidden transition">
+            <input id="origBatchInput" type="number" step="any" min="0" value="10"
+              class="w-full px-3.5 py-2.5 bg-transparent text-slate-900 font-semibold text-lg tabular-nums focus:outline-none" />
+            <select id="origBatchUnit" class="px-3 py-2.5 bg-slate-100 border-l border-slate-300 text-sm font-semibold text-slate-700 focus:outline-none cursor-pointer">
+              <option value="TON" selected>TON</option>
+              <option value="kg">kg</option>
+            </select>
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 tabular-nums">
+            เทียบเท่า: <span id="origBatchKgLabel" class="font-semibold text-slate-700">10,000.0000</span> kg
+          </p>
+        </div>
+
+        <!-- Arrow / Ratio indicator -->
+        <div class="md:col-span-3 flex flex-col items-center justify-center py-2 px-3 rounded-xl bg-indigo-50/70 border border-indigo-100 text-center">
+          <span class="text-[11px] font-semibold uppercase tracking-wide text-indigo-600">ตัวคูณสัดส่วน (Scale Factor)</span>
+          <span id="scaleFactorLabel" class="text-xl font-bold text-indigo-700 tabular-nums mt-0.5">0.5000x</span>
+          <span id="scaleDeltaLabel" class="text-xs font-medium text-indigo-600 tabular-nums mt-0.5">ลดลง 50.0000%</span>
+        </div>
+
+        <!-- Target Batch Size -->
+        <div class="md:col-span-5">
+          <label for="targetBatchInput" class="block text-sm font-semibold text-slate-800 mb-1.5">
+            Batch Size ใหม่ (ที่ต้องการผลิต)
+          </label>
+          <div class="flex rounded-xl border-2 border-indigo-500 bg-white focus-within:ring-4 focus-within:ring-indigo-100 overflow-hidden transition">
+            <input id="targetBatchInput" type="number" step="any" min="0" value="5"
+              class="w-full px-3.5 py-2.5 bg-transparent text-slate-900 font-bold text-lg tabular-nums focus:outline-none" />
+            <select id="targetBatchUnit" class="px-3 py-2.5 bg-indigo-50 border-l border-indigo-200 text-sm font-semibold text-indigo-800 focus:outline-none cursor-pointer">
+              <option value="TON" selected>TON</option>
+              <option value="kg">kg</option>
+            </select>
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 tabular-nums">
+            เทียบเท่า: <span id="targetBatchKgLabel" class="font-semibold text-indigo-700">5,000.0000</span> kg
+          </p>
+        </div>
+      </div>
+
+      <!-- Preset Quick Buttons -->
+      <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-2 no-print">
+        <span class="text-xs font-medium text-slate-500 mr-1">เลือกขนาดผลิตด่วน (TON):</span>
+        <button type="button" data-preset="1" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition">1 TON</button>
+        <button type="button" data-preset="2.5" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition">2.5 TON</button>
+        <button type="button" data-preset="5" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition">5 TON</button>
+        <button type="button" data-preset="7.5" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition">7.5 TON</button>
+        <button type="button" data-preset="8" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition">8 TON</button>
+        <button type="button" data-preset="10" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition">10 TON</button>
+        <button type="button" data-preset="12.5" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition">12.5 TON</button>
+        <button type="button" data-preset="15" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition">15 TON</button>
+        <button type="button" data-preset="20" class="preset-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition">20 TON</button>
+      </div>
+    </section>
+
+    <!-- Summary KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm print-card">
+        <p class="text-xs font-medium text-slate-500">รายการส่วนผสมทั้งหมด</p>
+        <p id="kpiCount" class="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums mt-1">10 รายการ</p>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm print-card">
+        <p class="text-xs font-medium text-slate-500">ผลรวมส่วนผสมเดิม (kg)</p>
+        <p id="kpiOrigSum" class="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums mt-1">10,000.0000</p>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm print-card">
+        <p class="text-xs font-medium text-slate-500">ผลรวมสัดส่วนเทียบ Batch เดิม</p>
+        <p id="kpiPctSum" class="text-xl sm:text-2xl font-bold text-emerald-700 tabular-nums mt-1">100.0000%</p>
+      </div>
+      <div class="bg-indigo-600 rounded-xl border border-indigo-600 p-4 shadow-sm text-white print-card">
+        <p class="text-xs font-medium text-indigo-100">ผลรวมที่ต้องใช้จริง (kg)</p>
+        <p id="kpiNewSum" class="text-xl sm:text-2xl font-bold tabular-nums mt-1">5,000.0000</p>
+      </div>
+    </section>
+
+    <!-- Balance Alert (shown only when sum != original batch size) -->
+    <div id="balanceAlert" class="hidden mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-start gap-2.5 text-sm text-amber-900">
+        <svg class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+        <span id="balanceAlertText" class="tabular-nums"></span>
+      </div>
+      <button id="btnSyncBatch" type="button" class="no-print shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white hover:bg-amber-700 transition">
+        ปรับ Batch เดิมให้เท่าผลรวมส่วนผสม
+      </button>
+    </div>
+
+    <!-- Main Ingredients Table -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6 print-card">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">ตารางคำนวณและสรุปส่วนผสม</h2>
+          <p class="text-xs text-slate-500 mt-0.5">แก้ไขชื่อส่วนผสมหรือปริมาณเดิม (kg) ได้โดยตรง ระบบจะคำนวณสัดส่วนและปริมาณใหม่ให้อัตโนมัติ</p>
+        </div>
+        <div class="flex items-center gap-2 no-print">
+          <button id="btnAddRow" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            เพิ่มส่วนผสม
+          </button>
+          <button id="btnReset" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+            รีเซ็ตค่าเริ่มต้น
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase tracking-wider">
+              <th class="py-3 px-3 text-center w-12">#</th>
+              <th class="py-3 px-3 min-w-[180px]">ชื่อส่วนผสม</th>
+              <th class="py-3 px-3 text-right min-w-[140px]">ปริมาณเดิม (kg)</th>
+              <th class="py-3 px-3 text-right min-w-[120px]">สัดส่วน (%)</th>
+              <th class="py-3 px-3 text-right min-w-[160px] bg-indigo-50/70 text-indigo-800">ปริมาณ Batch ใหม่ (kg)</th>
+              <th class="py-3 px-3 text-right min-w-[130px]">ส่วนต่าง (kg)</th>
+              <th class="py-3 px-3 text-center w-12 no-print">ลบ</th>
+            </tr>
+          </thead>
+          <tbody id="ingredientsBody" class="divide-y divide-slate-100"></tbody>
+          <tfoot>
+            <tr class="bg-slate-100/90 border-t-2 border-slate-300 font-bold text-slate-900">
+              <td class="py-3.5 px-3 text-center">-</td>
+              <td class="py-3.5 px-3">รวมทั้งหมด (Total)</td>
+              <td id="totalOrigKg" class="py-3.5 px-3 text-right tabular-nums">10,000.0000</td>
+              <td id="totalPct" class="py-3.5 px-3 text-right tabular-nums">100.0000%</td>
+              <td id="totalNewKg" class="py-3.5 px-3 text-right tabular-nums bg-indigo-100/70 text-indigo-900">5,000.0000</td>
+              <td id="totalDiffKg" class="py-3.5 px-3 text-right tabular-nums">-5,000.0000</td>
+              <td class="py-3.5 px-3 no-print"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- Chart & Formula Info -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 print-card">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-slate-900">กราฟแสดงสัดส่วนส่วนผสม (%)</h2>
+          <span class="text-xs text-slate-500">เปรียบเทียบจาก Batch เดิม</span>
+        </div>
+        <div class="relative h-72 w-full">
+          <canvas id="proportionChart"></canvas>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 print-card flex flex-col justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 mb-3">สูตรที่ใช้ในการคำนวณ</h2>
+          <div class="space-y-3 text-sm text-slate-700">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="font-semibold text-slate-900 mb-1">1. สัดส่วนของส่วนผสมเดิม (%)</p>
+              <code class="text-xs text-indigo-700 font-mono block">(ปริมาณเดิม kg ÷ Batch Size เดิม kg) × 100</code>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="font-semibold text-slate-900 mb-1">2. ปริมาณสำหรับ Batch Size ใหม่ (kg)</p>
+              <code class="text-xs text-indigo-700 font-mono block">(สัดส่วน % ÷ 100) × Batch Size ใหม่ kg</code>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="font-semibold text-slate-900 mb-1">3. หน่วยกรัม (g) สำหรับสารปริมาณน้อย</p>
+              <code class="text-xs text-indigo-700 font-mono block">แสดงกำกับใต้ตัวเลข kg ของแต่ละรายการ (1 kg = 1,000 g)</code>
+            </div>
+          </div>
+        </div>
+        <p class="text-xs text-slate-500 mt-4 pt-3 border-t border-slate-100">
+          ข้อมูลที่คุณแก้ไขจะถูกบันทึกอัตโนมัติในเบราว์เซอร์นี้ เพื่อให้กลับมาใช้งานต่อได้ทันที (1 TON = 1,000 kg)
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'batch_ingredient_calc_v1';
+
+      const DEFAULT_STATE = {
+        origBatchValue: 10,
+        origBatchUnit: 'TON',
+        targetBatchValue: 5,
+        targetBatchUnit: 'TON',
+        ingredients: [
+          { id: 1, name: 'น้ำตาล (Sugar)', origKg: 485 },
+          { id: 2, name: 'สารแต่งกลิ่น (Flavoring)', origKg: 4.2 },
+          { id: 3, name: 'นมผง (Milk Powder)', origKg: 1240 },
+          { id: 4, name: 'น้ำสะอาด (Water)', origKg: 7400 },
+          { id: 5, name: 'ไขมันพืช / น้ำมัน (Vegetable Oil)', origKg: 420 },
+          { id: 6, name: 'แป้งมันสำปะหลังดัดแปร (Modified Starch)', origKg: 250 },
+          { id: 7, name: 'เวย์โปรตีน (Whey Protein)', origKg: 115 },
+          { id: 8, name: 'อิมัลซิไฟเออร์ (Emulsifier)', origKg: 45.8 },
+          { id: 9, name: 'สารให้ความคงตัว (Stabilizer)', origKg: 28 },
+          { id: 10, name: 'เกลือบริโภค (Salt)', origKg: 12 }
+        ]
+      };
+
+      const CHART_COLORS = [
+        '#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444',
+        '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#64748b',
+        '#6366f1', '#06b6d4', '#22c55e', '#eab308', '#dc2626'
+      ];
+
+      let state = loadState();
+      let nextId = state.ingredients.reduce((max, item) => Math.max(max, item.id || 0), 0) + 1;
+      let chartInstance = null;
+
+      // DOM elements
+      const origBatchInput = document.getElementById('origBatchInput');
+      const origBatchUnit = document.getElementById('origBatchUnit');
+      const targetBatchInput = document.getElementById('targetBatchInput');
+      const targetBatchUnit = document.getElementById('targetBatchUnit');
+      const origBatchKgLabel = document.getElementById('origBatchKgLabel');
+      const targetBatchKgLabel = document.getElementById('targetBatchKgLabel');
+      const scaleFactorLabel = document.getElementById('scaleFactorLabel');
+      const scaleDeltaLabel = document.getElementById('scaleDeltaLabel');
+
+      const kpiCount = document.getElementById('kpiCount');
+      const kpiOrigSum = document.getElementById('kpiOrigSum');
+      const kpiPctSum = document.getElementById('kpiPctSum');
+      const kpiNewSum = document.getElementById('kpiNewSum');
+
+      const balanceAlert = document.getElementById('balanceAlert');
+      const balanceAlertText = document.getElementById('balanceAlertText');
+      const btnSyncBatch = document.getElementById('btnSyncBatch');
+
+      const ingredientsBody = document.getElementById('ingredientsBody');
+      const totalOrigKg = document.getElementById('totalOrigKg');
+      const totalPct = document.getElementById('totalPct');
+      const totalNewKg = document.getElementById('totalNewKg');
+      const totalDiffKg = document.getElementById('totalDiffKg');
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.ingredients) && parsed.ingredients.length > 0) {
+              return parsed;
+            }
+          }
+        } catch (e) {
+          // Ignore storage errors in restricted environments
+        }
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          // Ignore storage errors
+        }
+      }
+
+      function toKg(value, unit) {
+        const num = Number(value);
+        if (!Number.isFinite(num) || num < 0) return 0;
+        return unit === 'TON' ? num * 1000 : num;
+      }
+
+      function fmt4(num) {
+        const val = Number.isFinite(num) ? num : 0;
+        return val.toLocaleString('en-US', {
+          minimumFractionDigits: 4,
+          maximumFractionDigits: 4
+        });
+      }
+
+      function fmtSigned4(num) {
+        const val = Number.isFinite(num) ? num : 0;
+        const sign = val > 0.00004 ? '+' : '';
+        return sign + fmt4(val);
+      }
+
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        const colors = {
+          success: 'bg-emerald-700 text-white',
+          warning: 'bg-amber-600 text-white',
+          info: 'bg-slate-900 text-white'
+        };
+        el.className = `toast-enter px-4 py-2.5 rounded-xl text-sm font-medium shadow-lg pointer-events-auto ${colors[type] || colors.info}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 2400);
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function computeSummary() {
+        const origBatchKg = toKg(state.origBatchValue, state.origBatchUnit);
+        const targetBatchKg = toKg(state.targetBatchValue, state.targetBatchUnit);
+        const scale = origBatchKg > 0 ? targetBatchKg / origBatchKg : 0;
+
+        let sumOrig = 0;
+        let sumPct = 0;
+        let sumNew = 0;
+
+        const rows = state.ingredients.map((item) => {
+          const origKg = Number(item.origKg);
+          const safeOrig = Number.isFinite(origKg) && origKg >= 0 ? origKg : 0;
+          const pct = origBatchKg > 0 ? (safeOrig / origBatchKg) * 100 : 0;
+          const newKg = origBatchKg > 0 ? (safeOrig / origBatchKg) * targetBatchKg : 0;
+          const diffKg = newKg - safeOrig;
+
+          sumOrig += safeOrig;
+          sumPct += pct;
+          sumNew += newKg;
+
+          return {
+            id: item.id,
+            name: item.name,
+            origKg: safeOrig,
+            pct,
+            newKg,
+            diffKg
+          };
+        });
+
+        const sumDiff = sumNew - sumOrig;
+        return { origBatchKg, targetBatchKg, scale, rows, sumOrig, sumPct, sumNew, sumDiff };
+      }
+
+      function renderTableRows() {
+        const summary = computeSummary();
+        ingredientsBody.innerHTML = summary.rows.map((row, idx) => `
+          <tr class="hover:bg-slate-50/80 transition" data-id="${row.id}">
+            <td class="py-2.5 px-3 text-center text-xs font-semibold text-slate-500">${idx + 1}</td>
+            <td class="py-2 px-3">
+              <input type="text" data-field="name" data-id="${row.id}" value="${escapeHtml(row.name)}"
+                placeholder="ระบุชื่อส่วนผสม..."
+                class="w-full px-2.5 py-1.5 rounded-lg border border-transparent hover:border-slate-300 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 text-slate-900 font-medium bg-transparent transition" />
+            </td>
+            <td class="py-2 px-3 text-right">
+              <input type="number" step="any" min="0" data-field="origKg" data-id="${row.id}" value="${row.origKg}"
+                class="w-full max-w-[140px] ml-auto text-right px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-slate-300 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 text-slate-900 font-medium tabular-nums bg-slate-50/60 transition" />
+            </td>
+            <td class="py-2.5 px-3 text-right font-semibold text-slate-700 tabular-nums" data-col="pct">
+              ${fmt4(row.pct)}%
+            </td>
+            <td class="py-2 px-3 text-right bg-indigo-50/40" data-col="newKg">
+              <div class="font-bold text-indigo-800 tabular-nums">${fmt4(row.newKg)}</div>
+              <div class="text-[11px] text-indigo-600/80 tabular-nums">${fmt4(row.newKg * 1000)} g</div>
+            </td>
+            <td class="py-2.5 px-3 text-right font-medium tabular-nums ${row.diffKg > 0.00004 ? 'text-emerald-700' : row.diffKg < -0.00004 ? 'text-rose-600' : 'text-slate-500'}" data-col="diffKg">
+              ${fmtSigned4(row.diffKg)}
+            </td>
+            <td class="py-2 px-3 text-center no-print">
+              <button type="button" data-action="delete" data-id="${row.id}" title="ลบรายการนี้"
+                class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-9 0l1 14h8l1-14"/></svg>
+              </button>
+            </td>
+          </tr>
+        `).join('');
+
+        updateReadouts(summary);
+      }
+
+      function updateRowCellsOnly() {
+        const summary = computeSummary();
+        summary.rows.forEach((row) => {
+          const tr = ingredientsBody.querySelector(`tr[data-id="${row.id}"]`);
+          if (!tr) return;
+          const pctEl = tr.querySelector('[data-col="pct"]');
+          const newEl = tr.querySelector('[data-col="newKg"]');
+          const diffEl = tr.querySelector('[data-col="diffKg"]');
+          if (pctEl) pctEl.textContent = `${fmt4(row.pct)}%`;
+          if (newEl) {
+            newEl.innerHTML = `<div class="font-bold text-indigo-800 tabular-nums">${fmt4(row.newKg)}</div><div class="text-[11px] text-indigo-600/80 tabular-nums">${fmt4(row.newKg * 1000)} g</div>`;
+          }
+          if (diffEl) {
+            diffEl.textContent = fmtSigned4(row.diffKg);
+            diffEl.className = `py-2.5 px-3 text-right font-medium tabular-nums ${row.diffKg > 0.00004 ? 'text-emerald-700' : row.diffKg < -0.00004 ? 'text-rose-600' : 'text-slate-500'}`;
+          }
+        });
+
+        updateReadouts(summary);
+      }
+
+      function updateReadouts(summary) {
+        origBatchKgLabel.textContent = fmt4(summary.origBatchKg);
+        targetBatchKgLabel.textContent = fmt4(summary.targetBatchKg);
+        scaleFactorLabel.textContent = `${fmt4(summary.scale)}x`;
+
+        const pctChange = summary.origBatchKg > 0 ? ((summary.targetBatchKg - summary.origBatchKg) / summary.origBatchKg) * 100 : 0;
+        if (Math.abs(pctChange) < 0.0001) {
+          scaleDeltaLabel.textContent = 'เท่ากับ Batch เดิม (0.0000%)';
+          scaleDeltaLabel.className = 'text-xs font-medium text-slate-600 tabular-nums mt-0.5';
+        } else if (pctChange > 0) {
+          scaleDeltaLabel.textContent = `เพิ่มขึ้น +${fmt4(pctChange)}%`;
+          scaleDeltaLabel.className = 'text-xs font-medium text-emerald-700 tabular-nums mt-0.5';
+        } else {
+          scaleDeltaLabel.textContent = `ลดลง ${fmt4(Math.abs(pctChange))}%`;
+          scaleDeltaLabel.className = 'text-xs font-medium text-rose-600 tabular-nums mt-0.5';
+        }
+
+        kpiCount.textContent = `${summary.rows.length} รายการ`;
+        kpiOrigSum.textContent = fmt4(summary.sumOrig);
+        kpiPctSum.textContent = `${fmt4(summary.sumPct)}%`;
+        kpiNewSum.textContent = fmt4(summary.sumNew);
+
+        const isBalanced = Math.abs(summary.sumOrig - summary.origBatchKg) < 0.0001;
+        kpiPctSum.className = `text-xl sm:text-2xl font-bold tabular-nums mt-1 ${isBalanced ? 'text-emerald-700' : 'text-amber-600'}`;
+
+        if (!isBalanced && summary.origBatchKg > 0) {
+          const diff = summary.sumOrig - summary.origBatchKg;
+          const label = diff > 0 ? `เกินมา ${fmt4(diff)} kg` : `ยังขาดอยู่ ${fmt4(Math.abs(diff))} kg`;
+          balanceAlertText.textContent = `ผลรวมส่วนผสมเดิม (${fmt4(summary.sumOrig)} kg) ไม่ตรงกับ Batch Size เดิม (${fmt4(summary.origBatchKg)} kg) — ${label}`;
+          balanceAlert.classList.remove('hidden');
+        } else {
+          balanceAlert.classList.add('hidden');
+        }
+
+        totalOrigKg.textContent = fmt4(summary.sumOrig);
+        totalPct.textContent = `${fmt4(summary.sumPct)}%`;
+        totalNewKg.textContent = fmt4(summary.sumNew);
+        totalDiffKg.textContent = fmtSigned4(summary.sumDiff);
+
+        // Highlight active preset button
+        const targetTons = summary.targetBatchKg / 1000;
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+          const pVal = parseFloat(btn.dataset.preset);
+          const active = Math.abs(targetTons - pVal) < 0.0001;
+          btn.className = active
+            ? 'preset-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-indigo-600 bg-indigo-600 text-white shadow-sm transition'
+            : 'preset-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition';
+        });
+
+        renderChart(summary);
+      }
+
+      function renderChart(summary) {
+        const canvas = document.getElementById('proportionChart');
+        if (!canvas || typeof Chart === 'undefined') return;
+
+        const labels = summary.rows.map((r) => r.name || 'ไม่ระบุชื่อ');
+        const data = summary.rows.map((r) => Number(r.pct.toFixed(4)));
+        const colors = summary.rows.map((_, i) => CHART_COLORS[i % CHART_COLORS.length]);
+
+        if (chartInstance) {
+          chartInstance.data.labels = labels;
+          chartInstance.data.datasets[0].data = data;
+          chartInstance.data.datasets[0].backgroundColor = colors;
+          chartInstance.update();
+          return;
+        }
+
+        chartInstance = new Chart(canvas, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [{
+              label: 'สัดส่วน (%)',
+              data,
+              backgroundColor: colors,
+              borderRadius: 6,
+              maxBarThickness: 28
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => `${fmt4(ctx.parsed.x)}%`
+                }
+              }
+            },
+            scales: {
+              x: {
+                beginAtZero: true,
+                ticks: {
+                  callback: (val) => `${val}%`
+                },
+                grid: { color: '#f1f5f9' }
+              },
+              y: {
+                grid: { display: false },
+                ticks: {
+                  font: { size: 11 }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      // Event Listeners
+      origBatchInput.value = state.origBatchValue;
+      origBatchUnit.value = state.origBatchUnit;
+      targetBatchInput.value = state.targetBatchValue;
+      targetBatchUnit.value = state.targetBatchUnit;
+
+      origBatchInput.addEventListener('input', () => {
+        state.origBatchValue = origBatchInput.value === '' ? 0 : Math.max(0, Number(origBatchInput.value));
+        saveState();
+        updateRowCellsOnly();
+      });
+
+      origBatchUnit.addEventListener('change', () => {
+        state.origBatchUnit = origBatchUnit.value;
+        saveState();
+        updateRowCellsOnly();
+      });
+
+      targetBatchInput.addEventListener('input', () => {
+        state.targetBatchValue = targetBatchInput.value === '' ? 0 : Math.max(0, Number(targetBatchInput.value));
+        saveState();
+        updateRowCellsOnly();
+      });
+
+      targetBatchUnit.addEventListener('change', () => {
+        state.targetBatchUnit = targetBatchUnit.value;
+        saveState();
+        updateRowCellsOnly();
+      });
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tonVal = parseFloat(btn.dataset.preset);
+          state.targetBatchValue = tonVal;
+          state.targetBatchUnit = 'TON';
+          targetBatchInput.value = tonVal;
+          targetBatchUnit.value = 'TON';
+          saveState();
+          updateRowCellsOnly();
+        });
+      });
+
+      btnSyncBatch.addEventListener('click', () => {
+        const sumOrig = state.ingredients.reduce((acc, item) => acc + (Number(item.origKg) > 0 ? Number(item.origKg) : 0), 0);
+        if (state.origBatchUnit === 'TON') {
+          state.origBatchValue = Number((sumOrig / 1000).toFixed(6));
+        } else {
+          state.origBatchValue = Number(sumOrig.toFixed(4));
+        }
+        origBatchInput.value = state.origBatchValue;
+        saveState();
+        updateRowCellsOnly();
+        showToast('ปรับขนาด Batch เดิมให้ตรงกับผลรวมส่วนผสมแล้ว', 'success');
+      });
+
+      ingredientsBody.addEventListener('input', (e) => {
+        const target = e.target;
+        const id = Number(target.dataset.id);
+        const field = target.dataset.field;
+        const item = state.ingredients.find((x) => x.id === id);
+        if (!item) return;
+
+        if (field === 'name') {
+          item.name = target.value;
+          saveState();
+          updateReadouts(computeSummary());
+        } else if (field === 'origKg') {
+          item.origKg = target.value === '' ? 0 : Math.max(0, Number(target.value));
+          saveState();
+          updateRowCellsOnly();
+        }
+      });
+
+      ingredientsBody.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action="delete"]');
+        if (!btn) return;
+        const id = Number(btn.dataset.id);
+        if (state.ingredients.length <= 1) {
+          showToast('ต้องมีรายการส่วนผสมอย่างน้อย 1 รายการ', 'warning');
+          return;
+        }
+        state.ingredients = state.ingredients.filter((x) => x.id !== id);
+        saveState();
+        renderTableRows();
+        showToast('ลบรายการส่วนผสมแล้ว', 'info');
+      });
+
+      document.getElementById('btnAddRow').addEventListener('click', () => {
+        const num = state.ingredients.length + 1;
+        state.ingredients.push({
+          id: nextId++,
+          name: `ส่วนผสมใหม่ ${num}`,
+          origKg: 0
+        });
+        saveState();
+        renderTableRows();
+        const inputs = ingredientsBody.querySelectorAll('input[data-field="name"]');
+        if (inputs.length > 0) {
+          inputs[inputs.length - 1].focus();
+          inputs[inputs.length - 1].select();
+        }
+      });
+
+      document.getElementById('btnReset').addEventListener('click', () => {
+        state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+        nextId = state.ingredients.reduce((max, item) => Math.max(max, item.id || 0), 0) + 1;
+        origBatchInput.value = state.origBatchValue;
+        origBatchUnit.value = state.origBatchUnit;
+        targetBatchInput.value = state.targetBatchValue;
+        targetBatchUnit.value = state.targetBatchUnit;
+        saveState();
+        renderTableRows();
+        showToast('รีเซ็ตข้อมูลกลับเป็นสูตรเริ่มต้น 10 TON แล้ว', 'success');
+      });
+
+      document.getElementById('btnCopySummary').addEventListener('click', () => {
+        const s = computeSummary();
+        const lines = [
+          `สรุปการคำนวณส่วนผสมตาม Batch Size`,
+          `Batch เดิม: ${fmt4(s.origBatchKg)} kg (${fmt4(s.origBatchKg / 1000)} TON)`,
+          `Batch ใหม่: ${fmt4(s.targetBatchKg)} kg (${fmt4(s.targetBatchKg / 1000)} TON)`,
+          `ตัวคูณสัดส่วน: ${fmt4(s.scale)}x`,
+          ``,
+          `ลำดับ | ชื่อส่วนผสม | เดิม (kg) | สัดส่วน (%) | Batch ใหม่ (kg) | Batch ใหม่ (g)`,
+          ...s.rows.map((r, i) => `${i + 1}. ${r.name} | ${fmt4(r.origKg)} | ${fmt4(r.pct)}% | ${fmt4(r.newKg)} | ${fmt4(r.newKg * 1000)}`),
+          ``,
+          `รวมทั้งหมด: เดิม ${fmt4(s.sumOrig)} kg | ${fmt4(s.sumPct)}% | ใหม่ ${fmt4(s.sumNew)} kg`
+        ];
+        const text = lines.join('\n');
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast('คัดลอกสรุปส่วนผสมไปยังคลิปบอร์ดแล้ว', 'success');
+          }).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      });
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('คัดลอกสรุปส่วนผสมไปยังคลิปบอร์ดแล้ว', 'success');
+        } catch (err) {
+          showToast('ไม่สามารถคัดลอกอัตโนมัติได้', 'warning');
+        }
+        ta.remove();
+      }
+
+      document.getElementById('btnExportCsv').addEventListener('click', () => {
+        const s = computeSummary();
+        const header = ['ลำดับ', 'ชื่อส่วนผสม', 'ปริมาณเดิม (kg)', 'สัดส่วน (%)', 'ปริมาณ Batch ใหม่ (kg)', 'ปริมาณ Batch ใหม่ (g)', 'ส่วนต่าง (kg)'];
+        const csvRows = [header];
+
+        s.rows.forEach((r, i) => {
+          csvRows.push([
+            i + 1,
+            `"${String(r.name).replace(/"/g, '""')}"`,
+            r.origKg.toFixed(4),
+            r.pct.toFixed(4),
+            r.newKg.toFixed(4),
+            (r.newKg * 1000).toFixed(4),
+            r.diffKg.toFixed(4)
+          ]);
+        });
+        csvRows.push([
+          '',
+          '"รวมทั้งหมด"',
+          s.sumOrig.toFixed(4),
+          s.sumPct.toFixed(4),
+          s.sumNew.toFixed(4),
+          (s.sumNew * 1000).toFixed(4),
+          s.sumDiff.toFixed(4)
+        ]);
+
+        const csvContent = '\uFEFF' + csvRows.map((row) => row.join(',')).join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `batch-ingredients-${(s.targetBatchKg / 1000).toFixed(2)}TON.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        showToast('ส่งออกไฟล์ CSV เรียบร้อยแล้ว', 'success');
+      });
+
+      document.getElementById('btnPrint').addEventListener('click', () => {
+        window.print();
+      });
+
+      // Initial render
+      renderTableRows();
+    })();
+  </script>
+</body>
+</html>
